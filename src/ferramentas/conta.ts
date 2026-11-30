@@ -264,4 +264,21 @@ const minhasAcoes = definir({
   },
 });
 
+export const perfilPiloto = definir({
+  ...quemSou,
+  descricao: 'Nome, e-mail verificado e permissões do titular desta conexão de trabalho.',
+  operacoes: [],
+});
+
+export const capacidadesPiloto = definir({
+  ...capacidades,
+  descricao: 'Lista as ferramentas deste perfil de trabalho e os indicadores agregados disponíveis hoje.',
+  exemplos: ['Quais ferramentas estão disponíveis nesta conexão?', 'Quais indicadores posso consultar hoje?'],
+  paramsAuditaveis: {},
+  entrada: z.strictObject({
+    texto: z.string().max(200).optional().describe('Filtrar as ferramentas do piloto por nome ou descrição.'),
+    dominio: z.enum(['resgata', 'bi']).optional().describe('Filtrar por perfil ou indicadores.'),
+  }),
+});
+
 export const FERRAMENTAS_CONTA = [quemSou, capacidades, minhasAcoes];

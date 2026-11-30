@@ -10,11 +10,6 @@ export type Piloto = {
 
 export type PerfilCorporativo = { nome: string | null; email: string | null; papeis: string[] };
 
-export const FERRAMENTAS_DO_PILOTO: ReadonlySet<string> = new Set([
-  'resgata_quem_sou',
-  'resgata_capacidades',
-  'bi_hoje',
-]);
 export const hashPiloto = (id: string) => createHash('sha256').update(id).digest('hex');
 
 export function matriculaAberta(piloto: Piloto, clientId: string): boolean {

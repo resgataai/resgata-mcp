@@ -136,23 +136,29 @@ describe('ponta a ponta em modo demo', () => {
     s.piloto.grants['Claude Code'] = createHash('sha256').update(a.grantId).digest('hex');
     await expect(cliente(s, naoEmparelhado.acesso)).rejects.toThrow();
     const c = await cliente(s, a.acesso);
-    expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([
-      'bi_hoje',
-      'resgata_capacidades',
-      'resgata_quem_sou',
-    ]);
+    const descritores = (await c.listTools()).tools;
+    const painelHoje = descritores.find((f) => f.name === 'bi_hoje');
+    expect(painelHoje?.inputSchema.properties).toEqual({});
+    expect(painelHoje?.inputSchema.additionalProperties).toBe(false);
+    expect(JSON.stringify(descritores)).not.toMatch(/comparar|comparad|ontem|janela anterior|janela_anterior/i);
+    expect(descritores.map((t) => t.name).sort()).toEqual(['bi_hoje', 'resgata_capacidades', 'resgata_quem_sou']);
     const perfil = await c.callTool({ name: 'resgata_quem_sou', arguments: {} });
     expect(perfil.isError).toBeFalsy();
     expect(perfil.structuredContent).toMatchObject({ dados: { email: 'pessoa.demo@exemplo.invalid' } });
     expect(s.v2.chamadas).toHaveLength(0);
-    const bi = await c.callTool({ name: 'bi_hoje', arguments: {} });
+    const bi = (await c.callTool({ name: 'bi_hoje', arguments: {} })) as Resultado;
     expect(bi.isError).toBeFalsy();
+    expect(bi.structuredContent?.dados).not.toHaveProperty('kpis_janela_anterior');
     expect(s.v2.chamadas.map((x) => [x.operacao, x.consulta])).toEqual([['todayCockpit', { pipelineLimit: '0' }]]);
-    expect((await c.callTool({ name: 'bi_hoje', arguments: { comparar: true } })).isError).toBe(true);
+    const comparacao = await c.callTool({ name: 'bi_hoje', arguments: { comparar: true } }).catch(() => undefined);
+    expect(comparacao?.isError ?? true).toBe(true);
     const consulta = await c.callTool({ name: 'resgata_capacidades', arguments: { texto: 'termo-sintetico' } });
     expect(consulta.isError).toBeFalsy();
-    const capacidades = await c.callTool({ name: 'resgata_capacidades', arguments: {} });
+    const capacidades = (await c.callTool({ name: 'resgata_capacidades', arguments: {} })) as Resultado;
     expect(capacidades.structuredContent).toMatchObject({ dados: { indisponiveis: [] } });
+    expect(JSON.stringify(capacidades.structuredContent?.dados)).not.toMatch(
+      /comparar|comparad|ontem|janela anterior|WhatsApp/i,
+    );
     const negada = await c
       .callTool({ name: 'auditoria_minhas_acoes', arguments: { limite: 7 } })
       .catch(() => undefined);
@@ -172,7 +178,9 @@ describe('ponta a ponta em modo demo', () => {
     expect(grant?.scopes).toEqual(['resgata:read.bi', 'resgata:read.clientes', 'resgata:contact']);
 
     const c = await cliente(s, a.acesso);
-    const nomes = (await c.listTools()).tools.map((t) => t.name);
+    const catalogoCompleto = (await c.listTools()).tools;
+    expect(catalogoCompleto.find((f) => f.name === 'bi_hoje')?.inputSchema.properties).toHaveProperty('comparar');
+    const nomes = catalogoCompleto.map((t) => t.name);
     expect(nomes).toHaveLength(26);
     expect(nomes).toContain('contato_planejar');
     expect(nomes).not.toContain('contato_executar'); // MCP_EFFECTS_ENABLED desligado por padrão

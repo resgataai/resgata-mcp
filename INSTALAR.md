@@ -17,7 +17,7 @@ aparecer em dois workspaces. Confira o nome da organização na própria platafo
   Nesse workspace, o titular escolhe **Connect** e segue o login da Resgata. [Guia da Anthropic](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 - **Claude Code Team ou Enterprise.** No projeto corporativo, abra `/status` e confira **Organization**. O administrador
   configura o servidor HTTP no escopo desse projeto com um nome distinto de qualquer conexão local que já exista.
-  Na sessão interativa, abra `/mcp`, escolha o servidor do piloto e inicie a autenticação. [Organização no Claude Code](https://code.claude.com/docs/en/chrome)
+  Na sessão interativa, abra `/mcp`, escolha o servidor do piloto e inicie a autenticação. [Organização no Claude Code](https://code.claude.com/docs/en/chrome#extension-signed-in-to-a-different-organization)
 - **Codex Business ou Enterprise.** Use um perfil corporativo separado. O administrador informa o ID do workspace e
   restringe o login desse perfil com `forced_login_method = "chatgpt"` e `forced_chatgpt_workspace_id`. Depois de
   confirmar a sessão de trabalho, configure o servidor HTTP no projeto e autentique com `codex mcp login resgata-piloto`
@@ -43,7 +43,7 @@ A revogação vale para tokens já emitidos em até 30 segundos e a renovação 
 Uma reconexão precisa de nova matrícula. Durante o aceite, o titular revoga somente uma conexão criada para esse teste.
 O roteiro completo relaciona a prova de cada workspace e o que registrar. [Aceite por aplicativo](docs/aceite/inc1.md)
 
-## 8. Testar sem conta (modo demonstração)
+## 5. Testar sem conta (modo demonstração)
 
 Roda o servidor na sua máquina com dados 100% sintéticos, envios simulados e um login de demonstração que entra sozinho
 com um usuário fictício. Não usa nenhuma credencial e se recusa a subir se encontrar variáveis de produção. A única

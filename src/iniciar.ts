@@ -4,7 +4,7 @@ import { Registry } from 'prom-client';
 import type { Config } from './config.js';
 import { type IdpFalso, iniciarIdpFalso } from './demo/idp-falso.js';
 import { iniciarV2Falsa, type V2Falsa } from './demo/v2-falsa.js';
-import { FERRAMENTAS } from './ferramentas/index.js';
+import { FERRAMENTAS, FERRAMENTAS_PILOTO } from './ferramentas/index.js';
 import { criarLimites } from './limites.js';
 import { criarLog, type Registrador } from './log.js';
 import { criarAuditoria } from './mcp/auditoria.js';
@@ -12,7 +12,6 @@ import { criarPortao } from './mcp/portao.js';
 import { criarHandlerMcp } from './mcp/servidor-mcp.js';
 import { criarArmazemV2 } from './oauth/armazem-v2.js';
 import { criarIdp } from './oauth/keycloak.js';
-import { FERRAMENTAS_DO_PILOTO } from './oauth/piloto.js';
 import { criarServidorAutorizacao, type OpcoesServidorAutorizacao } from './oauth/provider.js';
 import { criarApp, dependenciaHttp } from './servidor.js';
 import { criarClienteV2 } from './v2/cliente.js';
@@ -104,12 +103,12 @@ export async function iniciar(
   aoFechar.unshift(auditoria.esvaziar);
   const desligadas = new Set(config.ferramentasDesligadas);
   if (config.piloto) {
-    for (const ferramenta of FERRAMENTAS)
-      if (!FERRAMENTAS_DO_PILOTO.has(ferramenta.nome)) desligadas.add(ferramenta.nome);
+    const nomes = new Set(FERRAMENTAS_PILOTO.map((ferramenta) => ferramenta.nome));
+    for (const ferramenta of FERRAMENTAS) if (!nomes.has(ferramenta.nome)) desligadas.add(ferramenta.nome);
   }
   const mcp = criarHandlerMcp({
     versao: VERSAO,
-    ferramentas: config.piloto ? FERRAMENTAS.filter((f) => FERRAMENTAS_DO_PILOTO.has(f.nome)) : FERRAMENTAS,
+    ferramentas: config.piloto ? FERRAMENTAS_PILOTO : FERRAMENTAS,
     pilotoAgregado: Boolean(config.piloto),
     desligadas,
     efeitosLigados: config.efeitosLigados,

@@ -63,7 +63,7 @@ ferramenta, horário e resultado; os argumentos ficam vazios.
   o conector na organização, com identidade publicada do aplicativo e autenticação individual. O titular abre a conexão
   nesse workspace. [Conectores na organização](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 - No Claude Code, o titular confere a linha **Organization** de `/status` contra o plano Team ou Enterprise autorizado
-  e conecta pelo projeto corporativo. [Conferência da organização no Claude Code](https://code.claude.com/docs/en/chrome)
+  e conecta pelo projeto corporativo. [Conferência da organização no Claude Code](https://code.claude.com/docs/en/chrome#extension-signed-in-to-a-different-organization)
 - No Codex, o administrador confirma o ID do workspace Business ou Enterprise. O titular usa uma instância corporativa
   separada, login por ChatGPT, `forced_login_method = "chatgpt"` e `forced_chatgpt_workspace_id` fixado nesse ID.
   A credencial do workspace deve ser aceita antes de iniciar o OAuth do MCP. [Autenticação do Codex](https://developers.openai.com/codex/auth/)
