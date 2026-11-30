@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { envelope, horaBrt, janela, type Lacuna, saidaEnvelope } from '../mcp/envelope.js';
 import { textoExterno } from '../mcp/mascara.js';
+import { ErroV2 } from '../v2/tipos.js';
 import { definir, LEITURA, lista, nn, num, obj, periodo, sn, str } from './comum.js';
 
 const ESCOPO = ['resgata:read.bi'] as const;
@@ -34,6 +35,18 @@ const lerKpis = (k: unknown) => {
   };
 };
 
+const dadosHoje = z.strictObject({
+  kpis,
+  funil: z.record(z.string(), nn),
+  gargalo_assinatura: z.strictObject({
+    quantidade: nn,
+    volume_bruto: nn,
+    limite_horas: nn,
+    aproximado: z.boolean(),
+  }),
+  por_fundo: z.array(z.strictObject({ fundo: sn, quantidade: nn, volume: nn, participacao: nn })),
+});
+
 const hoje = definir({
   nome: 'bi_hoje',
   titulo: 'Painel do dia',
@@ -46,31 +59,21 @@ const hoje = definir({
   efeito: false,
   exemplos: ['Como está o dia hoje?', 'Quanto desembolsamos hoje comparado a ontem?'],
   entrada: z.strictObject({ comparar: z.boolean().default(false) }),
-  saida: saidaEnvelope(
-    z.strictObject({
-      kpis,
-      kpis_janela_anterior: kpis.nullable(),
-      funil: z.record(z.string(), nn),
-      gargalo_assinatura: z.strictObject({
-        quantidade: nn,
-        volume_bruto: nn,
-        limite_horas: nn,
-        aproximado: z.boolean(),
-      }),
-      por_fundo: z.array(z.strictObject({ fundo: sn, quantidade: nn, volume: nn, participacao: nn })),
-    }),
-  ),
+  saida: saidaEnvelope(dadosHoje.extend({ kpis_janela_anterior: kpis.nullable() })),
   async executar(args, ctx) {
+    if (ctx.pilotoAgregado && args.comparar) throw new ErroV2('invalido', 'o piloto consulta somente o dia atual');
     const { dados } = await ctx.chamar<Record<string, unknown>>({
       operacao: 'todayCockpit',
-      consulta: { compare: args.comparar ? 'previous' : undefined, pipelineLimit: 1 },
+      consulta: { compare: args.comparar ? 'previous' : undefined, pipelineLimit: ctx.pilotoAgregado ? 0 : 1 },
     });
     const gargalo = obj(dados.signatureBottleneck);
     return envelope(ctx, {
       operacoes: ['todayCockpit'],
       dados: {
         kpis: lerKpis(dados.kpis),
-        kpis_janela_anterior: dados.previousKpis ? lerKpis(dados.previousKpis) : null,
+        ...(ctx.pilotoAgregado
+          ? {}
+          : { kpis_janela_anterior: dados.previousKpis ? lerKpis(dados.previousKpis) : null }),
         funil: Object.fromEntries(Object.entries(obj(dados.funnel)).map(([k, v]) => [k, num(v)])),
         gargalo_assinatura: {
           quantidade: num(gargalo.count),
@@ -92,6 +95,16 @@ const hoje = definir({
       lacunas: [{ codigo: 'esteira_fora', mensagem: 'A esteira com nomes de clientes não entra em ferramenta de BI.' }],
     });
   },
+});
+
+export const hojePiloto = definir({
+  ...hoje,
+  descricao:
+    'Indicadores agregados de hoje em São Paulo, com simulações, propostas, desembolsos, volumes, funil e gargalo de assinatura.',
+  exemplos: ['Como está o dia hoje?', 'Quanto foi desembolsado hoje?'],
+  paramsAuditaveis: {},
+  entrada: z.strictObject({}),
+  saida: saidaEnvelope(dadosHoje),
 });
 
 const mes = (d: string) => d.slice(0, 7);

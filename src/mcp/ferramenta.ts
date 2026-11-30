@@ -20,7 +20,11 @@ export type RegistroChamada = {
 };
 
 /** O que uma ferramenta recebe por chamada. Tudo é por grant: nada aqui é compartilhado entre usuários. */
+import type { PerfilCorporativo } from '../oauth/piloto.js';
+
 export type ContextoFerramenta = {
+  pilotoAgregado?: boolean;
+  perfilCorporativo?: () => Promise<PerfilCorporativo>;
   sub: string;
   grantId: string;
   clientId: string;

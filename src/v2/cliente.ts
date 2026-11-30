@@ -3,6 +3,7 @@ import { type Limites, OPERACOES_ANALITICAS } from '../limites.js';
 import type { Registrador } from '../log.js';
 import { type Escopo, PAPEL_ACESSO, PAPEL_DO_ESCOPO } from '../mcp/escopos.js';
 import { decifrar } from '../oauth/cifra.js';
+import type { PerfilCorporativo } from '../oauth/piloto.js';
 import { carregarManifesto, type Manifesto, type OperacaoV2 } from './contrato.js';
 import { type CredencialServico, lerCorpo, pedirToken, semEnvelope } from './servico.js';
 import { type ClienteV2, ErroV2, type PedidoV2, type RespostaV2 } from './tipos.js';
@@ -18,6 +19,7 @@ export type OpcoesClienteV2 = {
   /** Client `resgata-mcp` no Keycloak: troca o refresh offline do grant pelo token da V2. */
   idp: { tokenUrl: string; clientId: string; clientSecret: string };
   servico: CredencialServico;
+  verificarPerfil?: (token: string, sub: string) => Promise<PerfilCorporativo>;
   /** `MCP_UPSTREAM_KEY`: decifra o refresh offline guardado na V2 (AAD = `grant_id`). */
   chaveUpstream: Buffer;
   limites: Limites;
@@ -27,8 +29,8 @@ export type OpcoesClienteV2 = {
   timeoutMs?: number;
 };
 
-export type TokenGrant = { token: string; venceEm: number; escopos: ReadonlySet<string> };
-type EstadoGrant = { status?: string; scopes?: string[]; upstreamCiphertext?: string };
+export type TokenGrant = { token: string; venceEm: number; escopos: ReadonlySet<string>; perfil?: PerfilCorporativo };
+type EstadoGrant = { userSub?: string; status?: string; scopes?: string[]; upstreamCiphertext?: string };
 
 /** Papéis do realm no access token do Keycloak (recebido direto do IdP por TLS: só lê o payload). */
 function papeisDoToken(jwt: string): string[] {
@@ -156,13 +158,22 @@ export function criarClienteV2(o: OpcoesClienteV2): ClienteV2 {
       if (e instanceof ErroV2 && e.codigo === 'reautenticar') await revogar(grantId, 'upstream_failed');
       throw e;
     });
-    const papeis = new Set(papeisDoToken(t.access_token));
+    let perfil: PerfilCorporativo | undefined;
+    if (o.verificarPerfil) {
+      if (!grant.userSub) throw new ErroV2('reautenticar', 'titular da conexão ausente');
+      try {
+        perfil = await o.verificarPerfil(t.access_token, grant.userSub);
+      } catch {
+        throw new ErroV2('reautenticar', 'credencial corporativa não confirmada');
+      }
+    }
+    const papeis = new Set(perfil?.papeis ?? papeisDoToken(t.access_token));
     if (!papeis.has(PAPEL_ACESSO)) {
       await revogar(grantId, 'role_removed');
       throw new ErroV2('reautenticar', 'acesso ao MCP retirado; peça a liberação e conecte de novo');
     }
     const escopos = new Set((grant.scopes ?? []).filter((s) => papeis.has(PAPEL_DO_ESCOPO[s as Escopo] ?? '')));
-    const novo = { token: t.access_token, venceEm: agora() + t.expires_in * 1000, escopos };
+    const novo = { token: t.access_token, venceEm: agora() + t.expires_in * 1000, escopos, perfil };
     tokens.set(grantId, novo);
     return novo;
   };
@@ -178,9 +189,16 @@ export function criarClienteV2(o: OpcoesClienteV2): ClienteV2 {
     return p;
   };
 
-  return criarClienteOperacoes(o, tokenDoGrant, (grantId) => {
-    tokens.delete(grantId);
-  });
+  const operacoes = criarClienteOperacoes(o, tokenDoGrant, (grantId) => tokens.delete(grantId));
+  if (!o.verificarPerfil) return operacoes;
+  return {
+    ...operacoes,
+    async perfilCorporativo(grantId) {
+      const perfil = (await tokenDoGrant(grantId)).perfil;
+      if (!perfil) throw new ErroV2('reautenticar', 'perfil corporativo ausente');
+      return perfil;
+    },
+  };
 }
 
 /** Mesmo executor/allowlist para grants pessoais e identidade de máquina. */

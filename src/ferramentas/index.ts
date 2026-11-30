@@ -1,9 +1,9 @@
 import type { Ferramenta } from '../mcp/ferramenta.js';
 import { FERRAMENTAS_ATENDIMENTO } from './atendimento.js';
-import { FERRAMENTAS_BI } from './bi.js';
+import { FERRAMENTAS_BI, hojePiloto } from './bi.js';
 import { FERRAMENTAS_CAMPANHAS } from './campanhas.js';
 import { FERRAMENTAS_CLIENTES } from './clientes.js';
-import { FERRAMENTAS_CONTA } from './conta.js';
+import { capacidadesPiloto, FERRAMENTAS_CONTA, perfilPiloto } from './conta.js';
 import { FERRAMENTAS_CONTATO } from './contato.js';
 import { FERRAMENTAS_DIAGNOSTICO } from './diagnostico.js';
 import { FERRAMENTAS_DIAGNOSTICO_CLIENTE } from './diagnostico-cliente.js';
@@ -21,3 +21,6 @@ export const FERRAMENTAS: readonly Ferramenta[] = [
   ...FERRAMENTAS_DIAGNOSTICO,
   ...FERRAMENTAS_DIAGNOSTICO_CLIENTE,
 ];
+
+/** As mesmas definições são usadas pelo SDK e pela consulta ao catálogo do piloto HTTP. */
+export const FERRAMENTAS_PILOTO: readonly Ferramenta[] = [perfilPiloto, capacidadesPiloto, hojePiloto];

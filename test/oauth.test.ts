@@ -490,7 +490,9 @@ describe('renovação e revogação', () => {
     const t = await conectar(amb);
     expect((await chamarMcp(amb, t.access_token)).status).toBe(200);
     amb.v2.oauth.revogarComoPainel(t.grantId);
-    amb.relogio.t += 30_001;
+    amb.relogio.t += 29_999;
+    expect((await chamarMcp(amb, t.access_token)).status).toBe(200);
+    amb.relogio.t += 1;
     const r = await chamarMcp(amb, t.access_token);
     expect(r.status).toBe(401);
     expect(r.headers.get('www-authenticate')).toContain('invalid_token');
@@ -532,7 +534,10 @@ describe('renovação e revogação', () => {
     expect(linha?.upstream).toBeTruthy();
     const offline = decifrar(amb.chaveUpstream, Buffer.from(linha?.upstream ?? '', 'base64'), linha?.uid ?? '');
     expect(await amb.as.varrer()).toBe(0); // ainda dentro do prazo da interação
-    amb.relogio.t += 601_000;
+    if (!linha) throw new Error('interação sintética ausente');
+    amb.relogio.t = linha.expira - 1;
+    expect(await amb.as.varrer()).toBe(0);
+    amb.relogio.t = linha.expira;
     expect(await amb.as.varrer()).toBe(1);
     expect(await offlineVivo(amb, offline)).toBe(false);
     expect(amb.v2.oauth.artefatos.has(chave ?? '')).toBe(false);
@@ -540,12 +545,20 @@ describe('renovação e revogação', () => {
 });
 
 describe('IdP para o P4', () => {
+  it('perfil corporativo recusa o azp do serviço mesmo com assinatura, audiência e sujeito válidos', async () => {
+    const amb = await montar();
+    const token = await amb.idp.tokenServico();
+    await expect(amb.idp.perfilCorporativo(token, 'service-account-resgata-mcp-svc')).rejects.toThrow(
+      'cliente OAuth divergente',
+    );
+  });
+
   it('renovar devolve o token da V2 com os papéis atuais do realm', async () => {
     const amb = await montar();
     const t = await conectar(amb);
     const cifra = Buffer.from(amb.v2.oauth.grants.get(t.grantId)?.upstream ?? '', 'base64');
     const r = await amb.idp.renovar(decifrar(amb.chaveUpstream, cifra, t.grantId));
-    expect(decodeJwt(r.accessToken)).toMatchObject({ azp: 'resgata-mcp', aud: ['resgata-api'] });
+    expect(decodeJwt(r.accessToken)).toMatchObject({ azp: 'resgata-mcp-http', aud: ['resgata-api'] });
     expect(r.papeis).toContain('MCP_CONTACT');
     amb.idpFalso.definirPapeis('demo-usuario-1', ['ADMIN', 'MCP_ACCESS']);
     expect((await amb.idp.renovar(r.refresh ?? '')).papeis).not.toContain('MCP_CONTACT');

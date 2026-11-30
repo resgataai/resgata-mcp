@@ -5,7 +5,7 @@ autorizadas consultem dados, peçam análises e executem operações de negócio
 partir do **Claude** (Claude.ai, Claude Desktop, app móvel e Claude Code) e do **Codex** (CLI, extensão de IDE e app).
 O login usa a mesma conta do painel administrativo da Resgata.ai, por OAuth.
 
-> **Estado em 06/11/2026: modo remoto em construção.** O servidor HTTP ainda não está liberado. O [modo local autorizado](docs/LOCAL.md) está disponível para um Mac provisionado pelo administrador; a demonstração usa dados sintéticos ([INSTALAR.md](INSTALAR.md) seção 8). Consulte o [catálogo](CATALOGO.md) para distinguir ferramentas disponíveis de capacidades futuras.
+> **Piloto HTTP corporativo em preparação.** O primeiro acesso remoto inclui o perfil do titular, a lista de permissões e os indicadores agregados do dia. A inscrição depende do workspace de trabalho e do recibo de uma conexão individual. [Aceite por aplicativo](docs/aceite/inc1.md). O [modo local autorizado](docs/LOCAL.md) continua disponível no Mac provisionado. A [demonstração](INSTALAR.md#8-testar-sem-conta-modo-demonstração) usa dados sintéticos.
 
 ## O que já existe e o que é planejado
 
@@ -68,17 +68,9 @@ Detalhes e como reportar uma vulnerabilidade: [SECURITY.md](SECURITY.md).
 
 Para uso restrito a um Mac autorizado, existe também o [modo local por identidade da máquina](docs/LOCAL.md), sem depender do servidor HTTP remoto. Ele exige provisionamento pelo administrador e mantém o gate de acesso da API.
 
-Veja [INSTALAR.md](INSTALAR.md). Resumo, para quando o servidor estiver no ar:
-
-```bash
-# Claude Code
-claude mcp add --transport http --scope user resgata https://mcp.resgata.ai/mcp && claude mcp login resgata
-
-# Codex (CLI, extensão de IDE e app usam a mesma configuração)
-codex mcp add resgata --url https://mcp.resgata.ai/mcp && codex mcp login resgata
-```
-
-No Claude.ai e no Claude Desktop, o servidor entra como conector personalizado (passo a passo no guia).
+O titular do piloto pode conectar os perfis corporativos de Claude.ai, Claude Code e Codex após a publicação. O guia
+explica como conferir a organização, abrir a conexão em um projeto de trabalho e verificar o seu recibo.
+[Instalação e aceite do piloto](INSTALAR.md)
 
 ## O que este repositório contém, e o que não contém
 

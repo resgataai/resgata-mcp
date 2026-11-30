@@ -50,18 +50,39 @@ Bearer; depois `npx @modelcontextprotocol/conformance@0.1.16 server --url <ender
 - Servidor de login real (não só o simulado): `offline_access`, papéis no token de acesso, `auth_time` e parâmetro `iss`.
 - Busca dos documentos CIMD a partir do ambiente de produção.
 
-## 3. Roteiro do aceite com clientes reais (depois da publicação)
+## 3. Aceite do piloto agregado em perfis de trabalho
 
-1. Claude Code: `claude mcp add --transport http --scope user resgata https://mcp.resgata.ai/mcp`, depois
-   `claude mcp login resgata`. Conferir: login, tela de autorização com "Claude Code" e aviso de aplicativo local,
-   `/mcp` mostra conectado, "Quem sou eu na Resgata?" chama `resgata_quem_sou`.
-2. Codex: `codex mcp add resgata --url https://mcp.resgata.ai/mcp`, `codex mcp login resgata`, e
-   `default_tools_approval_mode = "writes"` em `[mcp_servers.resgata]`. Mesmas conferências.
-3. Claude.ai: conector personalizado com "Use Claude's published identity"; conectar e repetir a pergunta.
-4. Lista de ferramentas igual ao perfil; `contato_executar` ausente enquanto os efeitos estiverem desligados.
-5. Esperar mais de 10 min e chamar de novo: funciona sem novo login (prova da renovação no Codex).
-6. Duas sessões do Claude Code e CLI + extensão do Codex renovando juntas: registrar aqui o que cada cliente faz.
-7. `claude mcp logout resgata` e `codex mcp logout resgata`: registrar se revogam (o painel mostra revogado).
-8. "Desconectar" no painel → próxima chamada recebe 401 em até 30 s.
-9. Com os efeitos ligados: "mande o modelo X por e-mail ao cliente de teste", executar, repetir, pedir de novo com
-   outras palavras → um único envio; `contato_status` mostra o resultado.
+O piloto atende um único titular em Claude.ai, Claude Code e Codex. As três ferramentas disponíveis após a matrícula
+são `resgata_quem_sou`, `resgata_capacidades` e `bi_hoje`. O perfil usa o nome, o e-mail verificado e os papéis do
+token corporativo. O BI consulta apenas os agregados do dia de São Paulo. A auditoria registra identidade técnica,
+ferramenta, horário e resultado; os argumentos ficam vazios.
+
+**Conferência do perfil antes de conectar**
+
+- No Claude.ai, o titular seleciona a organização Team ou Enterprise no menu do perfil. Um administrador habilita
+  o conector na organização, com identidade publicada do aplicativo e autenticação individual. O titular abre a conexão
+  nesse workspace. [Conectores na organização](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+- No Claude Code, o titular confere a linha **Organization** de `/status` contra o plano Team ou Enterprise autorizado
+  e conecta pelo projeto corporativo. [Conferência da organização no Claude Code](https://code.claude.com/docs/en/chrome#extension-signed-in-to-a-different-organization)
+- No Codex, o administrador confirma o ID do workspace Business ou Enterprise. O titular usa uma instância corporativa
+  separada, login por ChatGPT, `forced_login_method = "chatgpt"` e `forced_chatgpt_workspace_id` fixado nesse ID.
+  A credencial do workspace deve ser aceita antes de iniciar o OAuth do MCP. [Autenticação do Codex](https://developers.openai.com/codex/auth/)
+
+**Matrícula e aceite**
+
+1. Antes do primeiro login, o servidor exige `MCP_PILOT_SUBJECT_SHA256` do titular, com as chaves de matrícula e de
+   grants ausentes. Habilite em `MCP_PILOT_ENROLL_CLIENT` apenas o aplicativo já conferido. O OAuth não informa o plano ou
+   a organização do aplicativo ao MCP. Se o titular não conseguir confirmar seu workspace no próprio cliente, mantenha-o fechado.
+2. A partir desse perfil, o titular inicia a conexão, confere o aplicativo e aprova o consentimento. A página seguinte
+   mostra o SHA-256 exclusivo do grant. O titular usa **Concluir no aplicativo**. O cliente consegue inicializar e vê uma lista
+   de ferramentas vazia durante a matrícula.
+3. O administrador cruza o recibo apresentado pelo titular com o grant da mesma conexão. Fixe o SHA-256 confirmado em
+   `MCP_PILOT_GRANTS` sob o nome do aplicativo e feche `MCP_PILOT_ENROLL_CLIENT`. Repita para cada aplicativo. Ao
+   trocar configurações, aguarde a atualização de todas as réplicas. Um segundo grant do mesmo usuário e aplicativo
+   precisa de outra matrícula.
+4. No cliente aprovado, confira as três ferramentas, o próprio perfil e os agregados do dia. Registre apenas o nome
+   do aplicativo, plano corporativo confirmado, método de prova, resultado e horários. O cadastro de aceite guarda a
+   impressão digital em acesso restrito. O manifesto público de evidência contém somente contagens.
+5. Exercite a renovação e revogue no painel exclusivamente um grant criado para esse aceite. Confirme o 401 em até 30 s
+   com uma credencial emitida antes da revogação e `invalid_grant` na próxima renovação. Para retomar o aplicativo,
+   faça nova matrícula no mesmo workspace e substitua a impressão digital revogada.

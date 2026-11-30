@@ -271,13 +271,13 @@ export const FIXTURES: Record<string, Fixture> = {
       disbursementAccount: { accountNumber: 'nunca sai' },
       payloads: { raw: 'nunca sai' },
     }),
-  todayCockpit: () =>
+  todayCockpit: ({ consulta }) =>
     ok({
       kpis: { simulationsCount: 90, proposalsCount: 42, disbursedCount: 18, grossVolume: 52000, netVolume: 46800 },
       funnel: { simulations: 90, proposals: 42, disbursed: 18 },
       signatureBottleneck: { count: 5, grossVolume: 6200, thresholdHours: 24, approximate: true },
       billingByFund: [{ fund: 'fundo-demo', count: 18, volume: 52000, sharePct: 1 }],
-      pipeline: [{ customerName: 'nunca sai' }],
+      pipeline: consulta.get('pipelineLimit') === '0' ? [] : [{ customerName: 'nunca sai' }],
       series: { granularity: 'day', points: [{ ts: '2026-11-06T00:00:00-03:00', created: 42, disbursed: 18 }] },
     }),
   conversionOverview: () =>

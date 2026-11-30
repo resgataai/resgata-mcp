@@ -5,6 +5,7 @@ import { carregarConfig, ErroDeConfiguracao } from '../src/config.js';
 const chave = () => randomBytes(32).toString('base64url');
 const producao = (): NodeJS.ProcessEnv => ({
   MCP_MODO: 'producao',
+  MCP_PILOT_SUBJECT_SHA256: 'a'.repeat(64),
   MCP_PUBLIC_URL: 'https://mcp.exemplo.invalid',
   MCP_RESOURCE: 'https://mcp.exemplo.invalid/mcp',
   V2_API_BASE_URL: 'http://v2.exemplo.invalid:8080',
@@ -22,6 +23,15 @@ const producao = (): NodeJS.ProcessEnv => ({
 });
 
 describe('configuração', () => {
+  it('piloto de produção requer uma identidade e mantém efeitos e transcrições fechados', () => {
+    const semTitular = producao();
+    delete semTitular.MCP_PILOT_SUBJECT_SHA256;
+    expect(() => carregarConfig(semTitular)).toThrow(/MCP_PILOT_SUBJECT_SHA256/);
+    for (const flag of ['MCP_EFFECTS_ENABLED', 'MCP_TRANSCRIPTS_ENABLED']) {
+      expect(() => carregarConfig({ ...producao(), [flag]: 'true' })).toThrow();
+    }
+  });
+
   it('produção válida carrega, com efeitos desligados por padrão', () => {
     const c = carregarConfig(producao());
     expect(c.modo).toBe('producao');

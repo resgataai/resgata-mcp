@@ -2,10 +2,12 @@ import { OAuthError, OAuthErrorCode, type OAuthTokenVerifier } from '@modelconte
 import { createLocalJWKSet, type JWTPayload, jwtVerify } from 'jose';
 import type { Registrador } from '../log.js';
 import type { ArmazemV2, EstadoGrant } from './armazem-v2.js';
+import { type Piloto, permiteGrant, podeMatricular } from './piloto.js';
 import type { ExtraDoToken } from './tipos.js';
 
 export type OpcoesVerificador = {
   emissor: string;
+  piloto?: Piloto;
   recurso: string;
   /** JWKS privado do MCP: só a parte pública é usada aqui. */
   jwks: { keys: Array<Record<string, unknown>> };
@@ -74,16 +76,20 @@ export function criarVerificador(o: OpcoesVerificador): OAuthTokenVerifier {
         throw new OAuthError(OAuthErrorCode.InvalidToken, 'token sem grant');
       }
       const g = await estado(grantId);
-      if (g?.status !== 'active' || g.userSub !== sub) {
+      if (g?.status !== 'active' || g.userSub !== sub || g.clientId !== clientId) {
         throw new OAuthError(OAuthErrorCode.InvalidToken, 'autorização revogada ou vencida');
+      }
+      const pendente = Boolean(o.piloto && !permiteGrant(o.piloto, sub, clientId, grantId));
+      if (pendente && o.piloto && !podeMatricular(o.piloto, sub, clientId)) {
+        throw new OAuthError(OAuthErrorCode.InvalidToken, 'conexão fora do piloto');
       }
       tocar(grantId);
       const doGrant = new Set(g.scopes);
-      const extra: ExtraDoToken = { sub, grantId, clientId };
+      const extra: ExtraDoToken = { sub, grantId, clientId, pendente };
       return {
         token,
         clientId,
-        scopes: (typeof scope === 'string' ? scope.split(' ') : []).filter((s) => doGrant.has(s)),
+        scopes: pendente ? [] : (typeof scope === 'string' ? scope.split(' ') : []).filter((s) => doGrant.has(s)),
         expiresAt: exp,
         resource: new URL(o.recurso),
         extra,

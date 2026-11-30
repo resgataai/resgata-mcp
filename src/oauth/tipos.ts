@@ -18,6 +18,7 @@ export interface ServidorAutorizacao {
 }
 
 export type ExtraDoToken = {
+  pendente?: boolean;
   sub: string;
   grantId: string;
   /** URL do CIMD do cliente de IA. */
@@ -29,5 +30,5 @@ export function extraDoToken(extra: Record<string, unknown> | undefined): ExtraD
   const grantId = extra?.grantId;
   const clientId = extra?.clientId;
   if (typeof sub !== 'string' || typeof grantId !== 'string' || typeof clientId !== 'string') return undefined;
-  return { sub, grantId, clientId };
+  return { sub, grantId, clientId, pendente: extra?.pendente === true };
 }

@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import * as z from 'zod';
 import { esquemaProvedores, type No, PROVEDORES_PADRAO } from './mcp/provedores.js';
+import type { Piloto } from './oauth/piloto.js';
 
 /** Host público de produção. Em modo demo o processo recusa se apresentar com ele. */
 export const HOST_PRODUCAO = 'https://mcp.resgata.ai';
@@ -58,7 +59,20 @@ const booleano = z
 
 const urlHttps = z.url({ protocol: /^https$/ }).transform((v) => v.replace(/\/+$/, ''));
 
+const hashPiloto = z.string().regex(/^[0-9a-f]{64}$/, 'exige SHA-256 hexadecimal');
+const matricula = z.enum(['Claude', 'Claude Code', 'Codex']).optional();
+const grantsPiloto = json(
+  z.strictObject({ Claude: hashPiloto.optional(), 'Claude Code': hashPiloto.optional(), Codex: hashPiloto.optional() }),
+).default({});
+const sempreFechado = z
+  .literal('false')
+  .default('false')
+  .transform(() => false);
+
 const comum = {
+  MCP_PILOT_SUBJECT_SHA256: hashPiloto.optional(),
+  MCP_PILOT_ENROLL_CLIENT: matricula,
+  MCP_PILOT_GRANTS: grantsPiloto,
   PORT: z.coerce.number().int().min(0).max(65535).default(8080),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   MCP_EFFECTS_ENABLED: booleano,
@@ -74,6 +88,9 @@ const comum = {
 const esquemaProducao = z.object({
   ...comum,
   MCP_MODO: z.literal('producao'),
+  MCP_PILOT_SUBJECT_SHA256: hashPiloto,
+  MCP_EFFECTS_ENABLED: sempreFechado,
+  MCP_TRANSCRIPTS_ENABLED: sempreFechado,
   MCP_PUBLIC_URL: urlHttps,
   MCP_RESOURCE: urlHttps,
   V2_API_BASE_URL: z.url({ protocol: /^https?$/ }).transform((v) => v.replace(/\/+$/, '')),
@@ -117,6 +134,7 @@ export type Config = {
   efeitosLigados: boolean;
   transcricoesLigadas: boolean;
   ferramentasDesligadas: string[];
+  piloto?: Piloto;
   saltosProxy: number;
   provedores: readonly No[];
   /** Ausente em modo demo: o processo sobe a V2 falsa e preenche depois. */
@@ -162,6 +180,13 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
     }
     return {
       modo: 'demo',
+      piloto: r.data.MCP_PILOT_SUBJECT_SHA256
+        ? {
+            titular: r.data.MCP_PILOT_SUBJECT_SHA256,
+            matricula: r.data.MCP_PILOT_ENROLL_CLIENT,
+            grants: r.data.MCP_PILOT_GRANTS,
+          }
+        : undefined,
       porta: r.data.PORT,
       logLevel: r.data.LOG_LEVEL,
       urlPublica,
@@ -184,6 +209,7 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   return {
     modo: 'producao',
+    piloto: { titular: d.MCP_PILOT_SUBJECT_SHA256, matricula: d.MCP_PILOT_ENROLL_CLIENT, grants: d.MCP_PILOT_GRANTS },
     porta: d.PORT,
     logLevel: d.LOG_LEVEL,
     urlPublica: d.MCP_PUBLIC_URL,

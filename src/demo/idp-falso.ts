@@ -37,7 +37,11 @@ export async function iniciarIdpFalso(opcoes: { redirectMcp?: string; porta?: nu
     ['demo-usuario-2', { sub: 'demo-usuario-2', email: 'outra.demo@exemplo.invalid', papeis: ['ADMIN'], ativo: true }],
   ]);
   const clientes: Record<'mcp' | 'svc', ClienteFalso> = {
-    mcp: { clientId: 'resgata-mcp', segredo: segredo(), redirects: opcoes.redirectMcp ? [opcoes.redirectMcp] : [] },
+    mcp: {
+      clientId: 'resgata-mcp-http',
+      segredo: segredo(),
+      redirects: opcoes.redirectMcp ? [opcoes.redirectMcp] : [],
+    },
     svc: { clientId: 'resgata-mcp-svc', segredo: segredo() },
   };
   let atual = 'demo-usuario-1';
@@ -79,7 +83,19 @@ export async function iniciarIdpFalso(opcoes: { redirectMcp?: string; porta?: nu
     refreshes.set(refresh, { sub: u.sub, clientId, scope });
     const papeis = { realm_access: { roles: u.papeis } };
     return {
-      access_token: await assinar({ sub: u.sub, azp: clientId, aud: ['resgata-api'], scope, ...papeis }, 300),
+      access_token: await assinar(
+        {
+          sub: u.sub,
+          azp: clientId,
+          aud: ['resgata-api'],
+          scope,
+          email: u.email,
+          email_verified: true,
+          name: 'Operador de teste',
+          ...papeis,
+        },
+        300,
+      ),
       id_token: await assinar(
         {
           sub: u.sub,
@@ -167,7 +183,7 @@ export async function iniciarIdpFalso(opcoes: { redirectMcp?: string; porta?: nu
           const scope = form.get('scope') ?? (cliente === clientes.svc ? 'mcp:oauth-store mcp:audit' : '');
           return json(200, {
             access_token: await assinar(
-              { sub: `service-account-${cliente.clientId}`, azp: cliente.clientId, scope },
+              { sub: `service-account-${cliente.clientId}`, azp: cliente.clientId, aud: ['resgata-api'], scope },
               300,
             ),
             token_type: 'Bearer',
