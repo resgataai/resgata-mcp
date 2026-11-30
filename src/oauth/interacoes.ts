@@ -10,6 +10,7 @@ import { cifrar, decifrar } from './cifra.js';
 import { ehLoopback, nomeDoCliente } from './cimd.js';
 import { CABECALHOS_TELA, paginaAviso, paginaConsentimento } from './consentimento.js';
 import type { Idp } from './keycloak.js';
+import { hashPiloto, matriculaAberta, type Piloto, podeMatricular } from './piloto.js';
 
 /** D3: grant de 90 dias no máximo (o refresh, de 30 dias, cobre o limite ocioso). */
 export const VIDA_GRANT_S = 90 * 86_400;
@@ -37,6 +38,7 @@ type Resultado = { kc?: Kc; idp?: IdpConfirmado };
 
 export type DependenciasInteracao = {
   provider: Provider;
+  piloto?: Piloto;
   idp: Idp;
   armazem: ArmazemV2;
   chaveUpstream: Buffer;
@@ -88,6 +90,9 @@ export function rotasInteracao(d: DependenciasInteracao): Router {
     try {
       const det = await detalhes(req, res);
       if (!det) return expirou(res);
+      if (d.piloto && !matriculaAberta(d.piloto, det.params.client_id ?? '')) {
+        return aviso(res, 403, 'Conexão indisponível', 'A matrícula desta aplicação está fechada.');
+      }
       const idp = (det.result as Resultado | undefined)?.idp;
       if (idp) {
         const redirect = det.params.redirect_uri ?? '';
@@ -156,7 +161,10 @@ export function rotasInteracao(d: DependenciasInteracao): Router {
         d.evento('sem_offline');
         return aviso(res, 502, 'Login incompleto', 'O provedor de identidade não liberou o acesso offline ao MCP.');
       }
-      if (!login.papeis.includes(PAPEL_ACESSO)) {
+      if (
+        !login.papeis.includes(PAPEL_ACESSO) ||
+        (d.piloto && !podeMatricular(d.piloto, login.sub, det.params.client_id ?? ''))
+      ) {
         await revogarOffline(login.refresh);
         d.evento('negado_sem_acesso');
         det.result = { error: 'access_denied', error_description: 'conta sem acesso ao MCP' };
@@ -173,7 +181,9 @@ export function rotasInteracao(d: DependenciasInteracao): Router {
         idp: {
           sub: login.sub,
           email: login.email,
-          papeis: login.papeis.filter((p) => p.startsWith('MCP_')),
+          papeis: login.papeis.filter((p) =>
+            d.piloto ? p === PAPEL_ACESSO || p === 'MCP_READ_BI' : p.startsWith('MCP_'),
+          ),
           upstream: cifrar(d.chaveUpstream, login.refresh, uid).toString('base64'),
           csrf: aleatorio(),
           authTime: login.authTime,
@@ -211,7 +221,11 @@ export function rotasInteracao(d: DependenciasInteracao): Router {
         const pedidos = (det.params.scope ?? '').split(' ').filter(Boolean);
         const efetivos = escoposDosPapeis(idp.papeis).filter((e) => pedidos.includes(e));
         const liberado: ReadonlySet<string> = new Set(efetivos);
-        if (corpo.decisao !== 'aprovar' || efetivos.length === 0) {
+        if (
+          corpo.decisao !== 'aprovar' ||
+          efetivos.length === 0 ||
+          (d.piloto && !podeMatricular(d.piloto, idp.sub, clientId))
+        ) {
           await revogarOffline(decifrar(d.chaveUpstream, Buffer.from(idp.upstream, 'base64'), det.uid));
           d.evento('recusado', { client_id: clientId });
           return d.provider.interactionFinished(
@@ -245,12 +259,19 @@ export function rotasInteracao(d: DependenciasInteracao): Router {
         });
         d.evento('grant_criado', { grant_id: grantId, client_id: clientId });
         // O resultado novo substitui o anterior: o refresh cifrado com AAD = uid sai da interação aqui.
-        await d.provider.interactionFinished(
-          req,
-          res,
-          { login: { accountId: idp.sub, ts: idp.authTime, remember: false }, consent: { grantId } },
-          { mergeWithLastSubmission: false },
-        );
+        const resultado = { login: { accountId: idp.sub, ts: idp.authTime, remember: false }, consent: { grantId } };
+        const opcoes = { mergeWithLastSubmission: false };
+        if (d.piloto) {
+          const retorno = await d.provider.interactionResult(req, res, resultado, opcoes);
+          return aviso(
+            res,
+            200,
+            'Conferir a conexão de trabalho',
+            `Confira com o administrador o identificador desta conexão no perfil de trabalho. SHA-256: ${hashPiloto(grantId)}`,
+            { href: retorno, texto: 'Concluir no aplicativo' },
+          );
+        }
+        await d.provider.interactionFinished(req, res, resultado, opcoes);
       } catch (e) {
         next(e);
       }

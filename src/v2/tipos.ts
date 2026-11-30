@@ -52,7 +52,10 @@ export class ErroV2 extends Error {
   }
 }
 
+import type { PerfilCorporativo } from '../oauth/piloto.js';
+
 export interface ClienteV2 {
+  perfilCorporativo?(grantId: string): Promise<PerfilCorporativo>;
   chamar<T = unknown>(pedido: PedidoV2): Promise<RespostaV2<T>>;
   /**
    * Escopo efetivo do grant = escopos do grant ∩ papéis do token da V2, recalculado a cada token novo (≤ 300 s).

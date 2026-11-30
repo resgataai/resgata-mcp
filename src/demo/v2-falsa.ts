@@ -140,7 +140,8 @@ export async function iniciarV2Falsa(porta = 0, agora: () => number = Date.now):
     }
 
     const quem = token.azp;
-    if (quem !== undefined && quem !== 'resgata-mcp') return responder(403, { message: 'Forbidden' });
+    if (quem !== undefined && quem !== 'resgata-mcp' && quem !== 'resgata-mcp-http')
+      return responder(403, { message: 'Forbidden' });
     const rota = rotas.find((r) => r.op.method === req.method && r.regex.test(url.pathname));
     if (!rota) return responder(404, { message: 'Not Found', causeId: 'rota_fora_do_manifesto' });
     for (const p of rota.op.forbiddenParams ?? []) {

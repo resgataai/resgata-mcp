@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { envelope, horaBrt, janela, type Lacuna, saidaEnvelope } from '../mcp/envelope.js';
 import { textoExterno } from '../mcp/mascara.js';
+import { ErroV2 } from '../v2/tipos.js';
 import { definir, LEITURA, lista, nn, num, obj, periodo, sn, str } from './comum.js';
 
 const ESCOPO = ['resgata:read.bi'] as const;
@@ -61,9 +62,10 @@ const hoje = definir({
     }),
   ),
   async executar(args, ctx) {
+    if (ctx.pilotoAgregado && args.comparar) throw new ErroV2('invalido', 'o piloto consulta somente o dia atual');
     const { dados } = await ctx.chamar<Record<string, unknown>>({
       operacao: 'todayCockpit',
-      consulta: { compare: args.comparar ? 'previous' : undefined, pipelineLimit: 1 },
+      consulta: { compare: args.comparar ? 'previous' : undefined, pipelineLimit: ctx.pilotoAgregado ? 0 : 1 },
     });
     const gargalo = obj(dados.signatureBottleneck);
     return envelope(ctx, {

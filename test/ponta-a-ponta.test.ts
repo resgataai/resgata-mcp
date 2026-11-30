@@ -2,6 +2,7 @@
 // fluxo OAuth completo até as ferramentas reais, isolamento entre dois usuários e renovação concorrente por dois
 // processos. Os documentos CIMD vêm sem rede (cópias em apoio-oauth.ts).
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { decodeJwt } from 'jose';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -16,8 +17,8 @@ afterEach(async () => {
   for (const f of fechar.splice(0)) await f();
 });
 
-async function subir() {
-  const config = carregarConfig({ MCP_MODO: 'demo', PORT: '0', LOG_LEVEL: 'silent' });
+async function subir(env: NodeJS.ProcessEnv = {}) {
+  const config = carregarConfig({ MCP_MODO: 'demo', PORT: '0', LOG_LEVEL: 'silent', ...env });
   const inst = await iniciar(config, criarLog('silent'), {
     buscaCimd: async (u) => {
       const doc = CIMD[String(u)];
@@ -26,7 +27,7 @@ async function subir() {
   });
   fechar.push(inst.fechar);
   if (!inst.demo) throw new Error('modo demo sem V2 e IdP falsos');
-  return { url: inst.url, ...inst.demo };
+  return { url: inst.url, ...inst.demo, piloto: config.piloto };
 }
 type Servico = Awaited<ReturnType<typeof subir>>;
 
@@ -58,11 +59,19 @@ async function conectar(s: Servico, sub: string, clientId = CLAUDE_CODE) {
   const tela = await nav.ir(`${s.url}/oauth/authorize?${q}`);
   expect(tela.status).toBe(200);
   const html = tela.html ?? '';
-  const fim = await nav.ir(`${s.url}${/action="([^"]+)"/.exec(html)?.[1] ?? ''}`, {
+  const decisao = await nav.ir(`${s.url}${/action="([^"]+)"/.exec(html)?.[1] ?? ''}`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ csrf: /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? '', decisao: 'aprovar' }),
   });
+  const assinatura = /SHA-256: ([0-9a-f]{64})/.exec(decisao.html ?? '')?.[1];
+  let fim = decisao;
+  if (s.piloto) {
+    expect(assinatura).toHaveLength(64);
+    const link = /href="([^"]+)">Concluir no aplicativo/.exec(decisao.html ?? '')?.[1];
+    if (!link) throw new Error('faltou o retorno ao cliente corporativo');
+    fim = await nav.ir(new URL(link.replaceAll('&amp;', '&'), s.url).href);
+  }
   const t = await token(s, {
     grant_type: 'authorization_code',
     code: fim.saida?.searchParams.get('code') ?? '',
@@ -73,7 +82,9 @@ async function conectar(s: Servico, sub: string, clientId = CLAUDE_CODE) {
   });
   expect(t.status, JSON.stringify(t.corpo)).toBe(200);
   const acesso = t.corpo.access_token ?? '';
-  return { acesso, refresh: t.corpo.refresh_token ?? '', grantId: String(decodeJwt(acesso).grant_id), clientId };
+  const grantId = String(decodeJwt(acesso).grant_id);
+  if (s.piloto) expect(assinatura).toBe(createHash('sha256').update(grantId).digest('hex'));
+  return { acesso, refresh: t.corpo.refresh_token ?? '', grantId, clientId };
 }
 
 async function cliente(s: Servico, acesso: string) {
@@ -96,6 +107,62 @@ async function linhasDeAuditoria(s: Servico, quantas: number) {
 type Resultado = { isError?: boolean; structuredContent?: Record<string, unknown> };
 
 describe('ponta a ponta em modo demo', () => {
+  it('piloto agregado vincula a conta corporativa, restringe as três ferramentas e conserva só metadados na auditoria', async () => {
+    const titular = 'demo-usuario-1';
+    const s = await subir({ MCP_PILOT_SUBJECT_SHA256: createHash('sha256').update(titular).digest('hex') });
+    expect(s.piloto).toBeDefined();
+    await expect(conectar(s, titular)).rejects.toThrow();
+    if (!s.piloto) throw new Error('piloto ausente');
+    s.piloto.matricula = 'Claude Code';
+    s.idp.definirPapeis('demo-usuario-2', ['ADMIN', 'MCP_ACCESS', 'MCP_READ_BI']);
+    await expect(conectar(s, 'demo-usuario-2')).rejects.toThrow();
+    expect(s.v2.oauth.grants.size).toBe(0);
+    // Outra configuração sintética já emitiu um grant para a segunda pessoa antes de o piloto ser limitado ao titular.
+    const segundoTitular = 'demo-usuario-2';
+    s.piloto.titular = createHash('sha256').update(segundoTitular).digest('hex');
+    const deOutraPessoa = await conectar(s, segundoTitular);
+    s.piloto.titular = createHash('sha256').update(titular).digest('hex');
+    const a = await conectar(s, titular);
+    const naoEmparelhado = await conectar(s, titular);
+    const pendente = await cliente(s, a.acesso);
+    expect((await pendente.listTools()).tools).toEqual([]);
+    const bloqueada = await pendente.callTool({ name: 'bi_hoje', arguments: {} }).catch(() => undefined);
+    expect(bloqueada?.isError ?? true).toBe(true);
+    expect(s.v2.chamadas).toHaveLength(0);
+    delete s.piloto.matricula;
+    await expect(cliente(s, a.acesso)).rejects.toThrow();
+    s.piloto.grants['Claude Code'] = createHash('sha256').update(deOutraPessoa.grantId).digest('hex');
+    await expect(cliente(s, deOutraPessoa.acesso)).rejects.toThrow();
+    s.piloto.grants['Claude Code'] = createHash('sha256').update(a.grantId).digest('hex');
+    await expect(cliente(s, naoEmparelhado.acesso)).rejects.toThrow();
+    const c = await cliente(s, a.acesso);
+    expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([
+      'bi_hoje',
+      'resgata_capacidades',
+      'resgata_quem_sou',
+    ]);
+    const perfil = await c.callTool({ name: 'resgata_quem_sou', arguments: {} });
+    expect(perfil.isError).toBeFalsy();
+    expect(perfil.structuredContent).toMatchObject({ dados: { email: 'pessoa.demo@exemplo.invalid' } });
+    expect(s.v2.chamadas).toHaveLength(0);
+    const bi = await c.callTool({ name: 'bi_hoje', arguments: {} });
+    expect(bi.isError).toBeFalsy();
+    expect(s.v2.chamadas.map((x) => [x.operacao, x.consulta])).toEqual([['todayCockpit', { pipelineLimit: '0' }]]);
+    expect((await c.callTool({ name: 'bi_hoje', arguments: { comparar: true } })).isError).toBe(true);
+    const consulta = await c.callTool({ name: 'resgata_capacidades', arguments: { texto: 'termo-sintetico' } });
+    expect(consulta.isError).toBeFalsy();
+    const capacidades = await c.callTool({ name: 'resgata_capacidades', arguments: {} });
+    expect(capacidades.structuredContent).toMatchObject({ dados: { indisponiveis: [] } });
+    const negada = await c
+      .callTool({ name: 'auditoria_minhas_acoes', arguments: { limite: 7 } })
+      .catch(() => undefined);
+    expect(negada?.isError ?? true).toBe(true);
+    expect(s.v2.chamadas).toHaveLength(1);
+    const linhas = await linhasDeAuditoria(s, 4);
+    for (const linha of linhas) expect(linha.params).toEqual({});
+    expect(JSON.stringify(linhas)).not.toContain('termo-sintetico');
+  });
+
   it('login, consentimento, ferramentas reais contra a V2 com o token do próprio usuário, auditoria e renovação', async () => {
     const s = await subir();
     const a = await conectar(s, 'demo-usuario-1');

@@ -10,6 +10,7 @@ import { linhaAuditoria, visivel } from './servidor-mcp.js';
 
 type Opcoes = {
   ferramentas: readonly Ferramenta[];
+  pilotoAgregado?: boolean;
   desligadas: ReadonlySet<string>;
   efeitosLigados: boolean;
   v2: ClienteV2;
@@ -37,7 +38,7 @@ export function criarPortao(o: Opcoes): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
     const auth = res.locals.auth as AuthInfo | undefined;
     const token = extraDoToken(auth?.extra);
-    if (!auth || !token) return next();
+    if (!auth || !token || token.pendente) return next();
     // Uma mensagem por requisição: o lote JSON-RPC já foi recusado com 400 em `servidor.ts`.
     const chamadas = [req.body as Mensagem]
       .filter((m) => m?.method === 'tools/call' && typeof m.params?.name === 'string')
@@ -48,7 +49,7 @@ export function criarPortao(o: Opcoes): RequestHandler {
       .filter((c): c is { f: Ferramenta; args: Record<string, unknown> } => c.f !== undefined);
     const negar = (f: Ferramenta, args: Record<string, unknown>, codigo: string) =>
       o.auditoria.registrar(
-        linhaAuditoria(f, token, args, o.chaveHmac, {
+        linhaAuditoria(f, token, o.pilotoAgregado ? {} : args, o.chaveHmac, {
           outcome: 'denied',
           requestId: randomUUID(),
           latencyMs: 0,

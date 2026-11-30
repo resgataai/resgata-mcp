@@ -12,6 +12,7 @@ import { criarPortao } from './mcp/portao.js';
 import { criarHandlerMcp } from './mcp/servidor-mcp.js';
 import { criarArmazemV2 } from './oauth/armazem-v2.js';
 import { criarIdp } from './oauth/keycloak.js';
+import { FERRAMENTAS_DO_PILOTO } from './oauth/piloto.js';
 import { criarServidorAutorizacao, type OpcoesServidorAutorizacao } from './oauth/provider.js';
 import { criarApp, dependenciaHttp } from './servidor.js';
 import { criarClienteV2 } from './v2/cliente.js';
@@ -64,11 +65,16 @@ export async function iniciar(
 
   const registro = new Registry();
   const limites = criarLimites();
-  const idp = criarIdp({ ...keycloak, redirectUri: `${urlPublica}/oauth/keycloak/callback` });
+  const idp = criarIdp({
+    ...keycloak,
+    exigirPerfilCorporativo: Boolean(config.piloto),
+    redirectUri: `${urlPublica}/oauth/keycloak/callback`,
+  });
   const autorizacao = criarServidorAutorizacao({
     urlPublica,
     recurso,
     jwks: config.chaves.jwks,
+    piloto: config.piloto,
     cookieKeys: config.chaves.cookieKeys,
     chaveUpstream: config.chaves.upstream,
     idp,
@@ -88,6 +94,7 @@ export async function iniciar(
   const v2 = criarClienteV2({
     baseUrl: v2BaseUrl,
     idp: { tokenUrl, clientId: keycloak.clientId, clientSecret: keycloak.clientSecret },
+    verificarPerfil: config.piloto ? idp.perfilCorporativo : undefined,
     servico,
     chaveUpstream: config.chaves.upstream,
     limites,
@@ -96,9 +103,14 @@ export async function iniciar(
   const auditoria = criarAuditoria({ servico, log });
   aoFechar.unshift(auditoria.esvaziar);
   const desligadas = new Set(config.ferramentasDesligadas);
+  if (config.piloto) {
+    for (const ferramenta of FERRAMENTAS)
+      if (!FERRAMENTAS_DO_PILOTO.has(ferramenta.nome)) desligadas.add(ferramenta.nome);
+  }
   const mcp = criarHandlerMcp({
     versao: VERSAO,
-    ferramentas: FERRAMENTAS,
+    ferramentas: config.piloto ? FERRAMENTAS.filter((f) => FERRAMENTAS_DO_PILOTO.has(f.nome)) : FERRAMENTAS,
+    pilotoAgregado: Boolean(config.piloto),
     desligadas,
     efeitosLigados: config.efeitosLigados,
     transcricoesLigadas: config.transcricoesLigadas,
@@ -111,6 +123,7 @@ export async function iniciar(
   });
   const portaoMcp = criarPortao({
     ferramentas: FERRAMENTAS,
+    pilotoAgregado: Boolean(config.piloto),
     desligadas,
     efeitosLigados: config.efeitosLigados,
     v2,

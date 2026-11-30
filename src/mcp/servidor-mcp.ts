@@ -11,6 +11,7 @@ import { type No, PROVEDORES_PADRAO } from './provedores.js';
 
 export type DependenciasMcp = {
   versao: string;
+  pilotoAgregado?: boolean;
   ferramentas: readonly Ferramenta[];
   desligadas: ReadonlySet<string>;
   efeitosLigados: boolean;
@@ -98,10 +99,14 @@ export function criarHandlerMcp(d: DependenciasMcp): McpHttpHandler {
 /** Catálogo e execução compartilhados pelos transportes HTTP e stdio. */
 export function criarServidorMcp(d: DependenciasMcp, authInfo?: AuthInfo): McpServer {
   const agora = d.agora ?? (() => new Date());
-  const servidor = new McpServer({ name: 'resgata-mcp', version: d.versao });
   const token = extraDoToken(authInfo?.extra);
-  if (!authInfo || !token) return servidor;
+  const servidor = new McpServer(
+    { name: 'resgata-mcp', version: d.versao },
+    token?.pendente ? { capabilities: { tools: {} } } : undefined,
+  );
+  if (!authInfo || !token || token.pendente) return servidor;
   const escopos = new Set(authInfo.scopes);
+  const perfilDoGrant = d.v2.perfilCorporativo;
   for (const f of d.ferramentas) {
     if (!visivel(f, escopos, d)) continue;
     servidor.registerTool(
@@ -117,12 +122,13 @@ export function criarServidorMcp(d: DependenciasMcp, authInfo?: AuthInfo): McpSe
         const requestId = randomUUID();
         const inicio = performance.now();
         const registro: RegistroChamada = {};
+        const argsAuditaveis = d.pilotoAgregado ? {} : args;
         // Fila de auditoria cheia: a chamada não executa e fica só no log, sem crescer a fila.
         const recusada = d.auditoria.cheia();
         let outcome: LinhaAuditoria['outcome'] = 'ok';
         let codigo: string | undefined;
         const linha = (o: LinhaAuditoria['outcome'], errorCode?: string) =>
-          linhaAuditoria(f, token, args, d.chaves.auditoriaHmac, {
+          linhaAuditoria(f, token, argsAuditaveis, d.chaves.auditoriaHmac, {
             targetType: registro.targetType,
             targetId: registro.targetId,
             planId: registro.planId,
@@ -134,6 +140,8 @@ export function criarServidorMcp(d: DependenciasMcp, authInfo?: AuthInfo): McpSe
           });
         const ctx: ContextoFerramenta = {
           ...token,
+          pilotoAgregado: d.pilotoAgregado,
+          perfilCorporativo: perfilDoGrant ? () => perfilDoGrant(token.grantId) : undefined,
           escopos,
           requestId,
           log: d.log,
@@ -179,7 +187,7 @@ export function criarServidorMcp(d: DependenciasMcp, authInfo?: AuthInfo): McpSe
             resultado: outcome,
             codigo,
             latencia_ms: Math.round(performance.now() - inicio),
-            params: paramsAuditaveis(args, f.paramsAuditaveis, d.chaves.auditoriaHmac),
+            params: paramsAuditaveis(argsAuditaveis, f.paramsAuditaveis, d.chaves.auditoriaHmac),
           });
         }
       },

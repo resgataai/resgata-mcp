@@ -51,6 +51,19 @@ const quemSou = definir({
     }),
   ),
   async executar(_args, ctx) {
+    if (ctx.pilotoAgregado) {
+      if (!ctx.perfilCorporativo) throw new Error('perfil corporativo indisponível');
+      const perfil = await ctx.perfilCorporativo();
+      const dados = {
+        nome: perfil.nome,
+        email: perfil.email,
+        papeis_plataforma: perfil.papeis,
+        escopos_conexao: [...ctx.escopos].sort(),
+        cliente_ia: nomeDoCliente(ctx.clientId),
+      };
+      // A autorização do piloto inclui estes campos do próprio titular, obtidos do JWT corporativo verificado.
+      return { ...envelope(ctx, { operacoes: [], dados }), dados };
+    }
     const { dados } = await ctx.chamar<Record<string, unknown>>({ operacao: 'me' });
     return envelope(ctx, {
       operacoes: ['me'],
@@ -185,11 +198,15 @@ const capacidades = definir({
         indisponiveis.push({ nome: f.nome, ...motivoIndisponivel(f, ctx) } as const);
       }
     }
-    for (const [nome, inc] of PLANEJADAS) {
+    for (const [nome, inc] of ctx.pilotoAgregado ? [] : PLANEJADAS) {
       if (casa(nome))
         indisponiveis.push({ nome, motivo: 'incremento', detalhe: `planejada para o incremento ${inc}` } as const);
     }
-    return envelope(ctx, { operacoes: [], dados: { disponiveis, indisponiveis }, lacunas: LACUNAS_CONHECIDAS });
+    return envelope(ctx, {
+      operacoes: [],
+      dados: { disponiveis, indisponiveis },
+      lacunas: ctx.pilotoAgregado ? [] : LACUNAS_CONHECIDAS,
+    });
   },
 });
 

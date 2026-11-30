@@ -9,6 +9,7 @@ import { criarBuscaCimd, nomeDoCliente, sondarCimd } from './cimd.js';
 import { paginaAviso } from './consentimento.js';
 import { rotasInteracao, VIDA_GRANT_S } from './interacoes.js';
 import type { Idp } from './keycloak.js';
+import type { Piloto } from './piloto.js';
 import { criarVerificador } from './recurso.js';
 import { criarRevogador } from './revogador.js';
 import type { ServidorAutorizacao } from './tipos.js';
@@ -34,6 +35,7 @@ export type OpcoesServidorAutorizacao = {
   agora?: () => number;
   janelaReusoMs?: number;
   cacheGrantMs?: number;
+  piloto?: Piloto;
 };
 
 /**
@@ -202,6 +204,7 @@ export function criarServidorAutorizacao(o: OpcoesServidorAutorizacao): Servidor
   rotas.use(
     rotasInteracao({
       provider,
+      piloto: o.piloto,
       idp: o.idp,
       armazem: o.armazem,
       chaveUpstream: o.chaveUpstream,
@@ -229,6 +232,7 @@ export function criarServidorAutorizacao(o: OpcoesServidorAutorizacao): Servidor
     rotas,
     verificador: criarVerificador({
       emissor: o.urlPublica,
+      piloto: o.piloto,
       recurso: o.recurso,
       jwks: o.jwks,
       armazem: o.armazem,
